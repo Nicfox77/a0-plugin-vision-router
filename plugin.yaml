@@ -1,0 +1,8 @@
+name: vision_router
+title: Vision Router
+description: Transparently routes image attachments to native vision models or a cached vision fallback.
+version: 1.1.0
+settings_sections:
+  - agent
+per_project_config: true
+per_agent_config: true

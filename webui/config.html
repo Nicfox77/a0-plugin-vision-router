@@ -1,0 +1,626 @@
+<html>
+<head>
+  <title>Vision Router</title>
+  <script type="module" src="/usr/plugins/vision_router/webui/vision-router-store.js"></script>
+  <script type="module">
+    import { store } from "/components/plugins/plugin-settings-store.js";
+  </script>
+  <style>
+    .vr-config {
+      display: grid;
+      gap: 0;
+    }
+
+    .vr-header {
+      align-items: flex-start;
+      display: flex;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .vr-header-icon {
+      align-items: center;
+      background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+      border: 1px solid color-mix(in srgb, var(--color-primary) 28%, transparent);
+      border-radius: 10px;
+      color: var(--color-primary);
+      display: flex;
+      flex: 0 0 auto;
+      height: 42px;
+      justify-content: center;
+      width: 42px;
+    }
+
+    .vr-header-icon .material-symbols-outlined {
+      font-size: 23px;
+    }
+
+    .vr-header-copy {
+      min-width: 0;
+    }
+
+    .vr-header-copy .section-title {
+      margin-bottom: 4px;
+    }
+
+    .vr-header-copy .section-description {
+      margin-bottom: 0;
+    }
+
+    .vr-status {
+      align-items: center;
+      background: color-mix(in srgb, var(--color-border) 24%, transparent);
+      border: 1px solid color-mix(in srgb, var(--color-border) 64%, transparent);
+      border-radius: 999px;
+      color: var(--color-text);
+      display: inline-flex;
+      flex: 0 0 auto;
+      font-size: 0.75rem;
+      font-weight: 750;
+      gap: 6px;
+      line-height: 1;
+      margin-left: auto;
+      min-height: 28px;
+      padding: 0 10px;
+      white-space: nowrap;
+    }
+
+    .vr-status::before {
+      background: currentColor;
+      border-radius: 999px;
+      content: "";
+      height: 7px;
+      opacity: 0.72;
+      width: 7px;
+    }
+
+    .vr-status.is-active {
+      background: color-mix(in srgb, #45b97c 14%, transparent);
+      border-color: color-mix(in srgb, #45b97c 38%, var(--color-border));
+      color: color-mix(in srgb, #45b97c 80%, var(--color-text));
+    }
+
+    .vr-flow {
+      align-items: stretch;
+      background: color-mix(in srgb, var(--color-background) 68%, transparent);
+      border: 1px solid color-mix(in srgb, var(--color-border) 68%, transparent);
+      border-radius: 10px;
+      display: grid;
+      gap: 8px;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+      margin-bottom: 22px;
+      padding: 12px;
+    }
+
+    .vr-flow-step {
+      align-items: center;
+      display: grid;
+      gap: 8px;
+      grid-template-columns: auto minmax(0, 1fr);
+      min-width: 0;
+      padding: 5px;
+    }
+
+    .vr-flow-icon {
+      align-items: center;
+      background: color-mix(in srgb, var(--color-border) 30%, transparent);
+      border-radius: 8px;
+      color: var(--color-text);
+      display: flex;
+      height: 32px;
+      justify-content: center;
+      width: 32px;
+    }
+
+    .vr-flow-icon .material-symbols-outlined {
+      font-size: 18px;
+    }
+
+    .vr-flow-copy {
+      min-width: 0;
+    }
+
+    .vr-flow-title {
+      color: color-mix(in srgb, var(--color-text) 88%, var(--color-primary));
+      font-size: 0.78rem;
+      font-weight: 800;
+      line-height: 1.25;
+    }
+
+    .vr-flow-detail {
+      color: var(--color-text);
+      font-size: 0.72rem;
+      line-height: 1.3;
+      margin-top: 2px;
+      opacity: 0.66;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .vr-flow-arrow {
+      align-items: center;
+      color: var(--color-text);
+      display: flex;
+      justify-content: center;
+      opacity: 0.4;
+    }
+
+    .vr-flow-arrow .material-symbols-outlined {
+      font-size: 18px;
+    }
+
+    .vr-section-label {
+      color: var(--color-text);
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      margin-top: 5px;
+      opacity: 0.58;
+      padding: 0 0 5px;
+      text-transform: uppercase;
+    }
+
+    .vr-config .field-control {
+      justify-content: flex-end;
+    }
+
+    .vr-config .field-control select {
+      max-width: 320px;
+    }
+
+    .vr-number-control {
+      align-items: center;
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      width: 100%;
+    }
+
+    .vr-number-control input[type="number"] {
+      max-width: 140px;
+      text-align: right;
+    }
+
+    .vr-unit {
+      color: var(--color-text);
+      flex: 0 0 52px;
+      font-size: 0.78rem;
+      opacity: 0.62;
+    }
+
+    .vr-preset-note {
+      align-items: center;
+      color: var(--color-text);
+      display: flex;
+      font-size: 0.78rem;
+      gap: 6px;
+      justify-content: flex-end;
+      margin-top: 7px;
+      opacity: 0.68;
+      overflow-wrap: anywhere;
+      width: 100%;
+    }
+
+    .vr-preset-note .material-symbols-outlined {
+      font-size: 15px;
+    }
+
+    .vr-control-stack {
+      align-items: stretch;
+      display: flex;
+      flex-direction: column;
+      max-width: 320px;
+      width: 100%;
+    }
+
+    .vr-cache-card {
+      align-items: center;
+      background: color-mix(in srgb, var(--color-background) 68%, transparent);
+      border: 1px solid color-mix(in srgb, var(--color-border) 68%, transparent);
+      border-radius: 10px;
+      display: grid;
+      gap: 10px;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      margin-top: 12px;
+      padding: 12px 14px;
+    }
+
+    .vr-cache-icon {
+      align-items: center;
+      background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+      border-radius: 8px;
+      color: var(--color-primary);
+      display: flex;
+      height: 34px;
+      justify-content: center;
+      width: 34px;
+    }
+
+    .vr-cache-icon .material-symbols-outlined {
+      font-size: 19px;
+    }
+
+    .vr-cache-copy {
+      min-width: 0;
+    }
+
+    .vr-cache-title {
+      color: var(--color-text);
+      font-size: 0.82rem;
+      font-weight: 800;
+    }
+
+    .vr-cache-description {
+      color: var(--color-text);
+      font-size: 0.75rem;
+      line-height: 1.35;
+      margin-top: 2px;
+      opacity: 0.68;
+    }
+
+    .vr-cache-metrics {
+      display: flex;
+      gap: 16px;
+    }
+
+    .vr-metric {
+      min-width: 64px;
+      text-align: right;
+    }
+
+    .vr-metric-value {
+      color: color-mix(in srgb, var(--color-text) 86%, var(--color-primary));
+      font-size: 0.88rem;
+      font-weight: 800;
+      line-height: 1.2;
+    }
+
+    .vr-metric-label {
+      color: var(--color-text);
+      font-size: 0.67rem;
+      margin-top: 2px;
+      opacity: 0.58;
+    }
+
+    .vr-refresh {
+      align-items: center;
+      background: transparent;
+      border: 0;
+      border-radius: 7px;
+      color: var(--color-text);
+      cursor: pointer;
+      display: inline-flex;
+      height: 30px;
+      justify-content: center;
+      opacity: 0.62;
+      padding: 0;
+      transition: background 140ms ease, opacity 140ms ease;
+      width: 30px;
+    }
+
+    .vr-refresh:hover {
+      background: color-mix(in srgb, var(--color-border) 34%, transparent);
+      opacity: 1;
+    }
+
+    .vr-refresh:disabled {
+      cursor: default;
+      opacity: 0.35;
+    }
+
+    .vr-refresh .material-symbols-outlined {
+      font-size: 18px;
+    }
+
+    .vr-refresh.is-loading .material-symbols-outlined {
+      animation: vr-spin 800ms linear infinite;
+    }
+
+    .vr-load-error {
+      align-items: flex-start;
+      background: color-mix(in srgb, var(--color-error, #e05252) 10%, transparent);
+      border: 1px solid color-mix(in srgb, var(--color-error, #e05252) 32%, transparent);
+      border-radius: 8px;
+      color: var(--color-text);
+      display: flex;
+      font-size: 0.78rem;
+      gap: 7px;
+      margin-bottom: 14px;
+      padding: 9px 11px;
+    }
+
+    .vr-load-error .material-symbols-outlined {
+      color: var(--color-error, #e05252);
+      font-size: 17px;
+    }
+
+    @keyframes vr-spin {
+      to { transform: rotate(360deg); }
+    }
+
+    @media (max-width: 760px) {
+      .vr-flow {
+        grid-template-columns: 1fr;
+      }
+
+      .vr-flow-arrow {
+        transform: rotate(90deg);
+      }
+
+      .vr-cache-card {
+        grid-template-columns: auto minmax(0, 1fr);
+      }
+
+      .vr-cache-metrics {
+        grid-column: 1 / -1;
+        justify-content: flex-start;
+        padding-left: 44px;
+      }
+
+      .vr-metric {
+        text-align: left;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .vr-header {
+        flex-wrap: wrap;
+      }
+
+      .vr-status {
+        margin-left: 54px;
+        margin-top: -8px;
+      }
+
+      .vr-config .field-control select,
+      .vr-control-stack {
+        max-width: none;
+      }
+
+      .vr-number-control {
+        justify-content: flex-start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div x-data>
+    <template x-if="$store.visionRouter">
+      <div
+        class="plugin-config-page vr-config"
+        x-create="$store.visionRouter.onOpen()"
+        x-destroy="$store.visionRouter.cleanup()"
+      >
+        <div class="vr-header">
+          <div class="vr-header-icon" aria-hidden="true">
+            <span class="material-symbols-outlined">visibility</span>
+          </div>
+          <div class="vr-header-copy">
+            <div class="section-title">Vision Router</div>
+            <div class="section-description">
+              Preserve images once, then automatically choose native vision or
+              cached visual analysis for the active model.
+            </div>
+          </div>
+          <div class="vr-status" :class="{ 'is-active': config.enabled }">
+            <span x-text="config.enabled ? 'Routing active' : 'Routing paused'"></span>
+          </div>
+        </div>
+
+        <div class="vr-flow" aria-label="Image routing flow">
+          <div class="vr-flow-step">
+            <div class="vr-flow-icon" aria-hidden="true">
+              <span class="material-symbols-outlined">image</span>
+            </div>
+            <div class="vr-flow-copy">
+              <div class="vr-flow-title">Image attached</div>
+              <div class="vr-flow-detail">Preserved in chat history</div>
+            </div>
+          </div>
+          <div class="vr-flow-arrow" aria-hidden="true">
+            <span class="material-symbols-outlined">arrow_forward</span>
+          </div>
+          <div class="vr-flow-step">
+            <div class="vr-flow-icon" aria-hidden="true">
+              <span class="material-symbols-outlined">route</span>
+            </div>
+            <div class="vr-flow-copy">
+              <div class="vr-flow-title">Capability check</div>
+              <div class="vr-flow-detail">Uses the active model preset</div>
+            </div>
+          </div>
+          <div class="vr-flow-arrow" aria-hidden="true">
+            <span class="material-symbols-outlined">arrow_forward</span>
+          </div>
+          <div class="vr-flow-step">
+            <div class="vr-flow-icon" aria-hidden="true">
+              <span class="material-symbols-outlined">auto_awesome</span>
+            </div>
+            <div class="vr-flow-copy">
+              <div class="vr-flow-title">Best available path</div>
+              <div class="vr-flow-detail">Native vision or cached fallback</div>
+            </div>
+          </div>
+        </div>
+
+        <div
+          class="vr-load-error"
+          x-show="$store.visionRouter.error"
+          x-cloak
+        >
+          <span class="material-symbols-outlined">error</span>
+          <span x-text="$store.visionRouter.error"></span>
+        </div>
+
+        <div class="vr-section-label">Routing</div>
+
+        <div class="field">
+          <div class="field-label">
+            <div class="field-title">Automatic vision routing</div>
+            <div class="field-description">
+              Route each image according to the active chat model’s vision
+              capability.
+            </div>
+          </div>
+          <div class="field-control">
+            <label class="toggle">
+              <input type="checkbox" x-model="config.enabled" />
+              <span class="toggler"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label">
+            <div class="field-title">Vision fallback preset</div>
+            <div class="field-description">
+              Used only when the active chat model cannot inspect images
+              directly.
+            </div>
+          </div>
+          <div class="field-control">
+            <div class="vr-control-stack">
+              <select x-model="config.fallback_preset">
+                <template
+                  x-for="preset in $store.visionRouter.presets"
+                  :key="preset.name"
+                >
+                  <option :value="preset.name" x-text="preset.name"></option>
+                </template>
+              </select>
+              <div class="vr-preset-note">
+                <span class="material-symbols-outlined">memory</span>
+                <span
+                  x-text="$store.visionRouter.presetDescription(config.fallback_preset)"
+                ></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label">
+            <div class="field-title">Automatic visual follow-ups</div>
+            <div class="field-description">
+              Revisit the preserved image when a later message asks a new OCR,
+              spatial, or visual question.
+            </div>
+          </div>
+          <div class="field-control">
+            <label class="toggle">
+              <input
+                type="checkbox"
+                x-model="config.automatic_visual_followups"
+              />
+              <span class="toggler"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="vr-section-label">Processing limits</div>
+
+        <div class="field">
+          <div class="field-label">
+            <div class="field-title">Images per fallback request</div>
+            <div class="field-description">
+              Newer images take priority when visible history exceeds this
+              limit.
+            </div>
+          </div>
+          <div class="field-control">
+            <div class="vr-number-control">
+              <input
+                type="number"
+                min="1"
+                max="20"
+                x-model.number="config.max_images_per_request"
+              />
+              <span class="vr-unit">images</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-label">
+            <div class="field-title">Analysis output limit</div>
+            <div class="field-description">
+              Maximum response size requested from the fallback vision model.
+            </div>
+          </div>
+          <div class="field-control">
+            <div class="vr-number-control">
+              <input
+                type="number"
+                min="256"
+                max="65536"
+                step="1024"
+                x-model.number="config.analysis_max_tokens"
+              />
+              <span class="vr-unit">tokens</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="vr-section-label">Cache</div>
+
+        <div class="field">
+          <div class="field-label">
+            <div class="field-title">Durable analysis cache</div>
+            <div class="field-description">
+              Reuse existing visual analyses instead of asking the fallback
+              model to process the same image and question again.
+            </div>
+          </div>
+          <div class="field-control">
+            <label class="toggle">
+              <input type="checkbox" x-model="config.cache_enabled" />
+              <span class="toggler"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="vr-cache-card">
+          <div class="vr-cache-icon" aria-hidden="true">
+            <span class="material-symbols-outlined">database</span>
+          </div>
+          <div class="vr-cache-copy">
+            <div class="vr-cache-title">Analysis cache</div>
+            <div
+              class="vr-cache-description"
+              x-text="$store.visionRouter.cacheDetail()"
+            ></div>
+          </div>
+          <div class="vr-cache-metrics">
+            <div class="vr-metric">
+              <div
+                class="vr-metric-value"
+                x-text="$store.visionRouter.formatNumber($store.visionRouter.cache?.analyses)"
+              ></div>
+              <div class="vr-metric-label">analyses</div>
+            </div>
+            <div class="vr-metric">
+              <div
+                class="vr-metric-value"
+                x-text="$store.visionRouter.formatBytes($store.visionRouter.cache?.database_bytes)"
+              ></div>
+              <div class="vr-metric-label">on disk</div>
+            </div>
+            <button
+              type="button"
+              class="vr-refresh"
+              :class="{ 'is-loading': $store.visionRouter.loading }"
+              :disabled="$store.visionRouter.loading"
+              title="Refresh cache status"
+              aria-label="Refresh cache status"
+              @click="$store.visionRouter.refresh()"
+            >
+              <span class="material-symbols-outlined">refresh</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </template>
+  </div>
+</body>
+</html>

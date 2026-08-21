@@ -1,0 +1,10 @@
+enabled: true
+fallback_preset: minimax
+max_images_per_request: 10
+max_image_bytes: 10485760
+analysis_max_tokens: 32768
+analysis_timeout_seconds: 180
+followup_window_messages: 12
+automatic_visual_followups: true
+cache_enabled: true
+failure_mode: annotate
