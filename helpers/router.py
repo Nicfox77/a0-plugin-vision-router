@@ -104,16 +104,18 @@ async def route_prompt_history(agent: Any, loop_data: Any) -> None:
     if not media_messages:
         return
 
-    main_cfg = get_chat_model_config(agent) or {}
-    if bool(main_cfg.get("vision", False)):
-        _project_native(projected, media_messages, main_cfg)
+    effective_cfg, source, primary_key = _effective_chat_config(agent)
+    if bool(effective_cfg.get("vision", False)):
+        _project_native(projected, media_messages, effective_cfg)
         loop_data.history_output = projected
         _trace(
             agent,
             {
                 "stage": "route",
                 "route": "native",
-                "model": _model_key(main_cfg),
+                "model": primary_key,
+                "effective_model": _model_key(effective_cfg),
+                "source": source,
                 "images": sum(len(message.images) for message in media_messages),
             },
         )
@@ -156,6 +158,35 @@ def plugin_config(agent: Any) -> dict[str, Any]:
     ):
         result[key] = _bounded_int(result.get(key), default, minimum, maximum)
     return result
+
+
+def _effective_chat_config(agent: Any) -> tuple[dict[str, Any], str, str]:
+    primary = get_chat_model_config(agent) or {}
+    primary_key = _model_key(primary)
+    try:
+        from usr.plugins.llm_transport.helpers import model_rotation
+        profile = str(
+            getattr(getattr(agent, "config", None), "profile", "") or "agent0"
+        )
+        chain = model_rotation.get_chain(profile) or []
+    except Exception:
+        return primary, "primary", primary_key
+    if not chain:
+        return primary, "primary", primary_key
+    for name in chain:
+        try:
+            if model_rotation.is_in_cooldown(name):
+                continue
+            resolved = model_rotation.resolve_preset(name)
+        except Exception:
+            continue
+        if not isinstance(resolved, dict):
+            continue
+        chat = resolved.get("chat")
+        if not isinstance(chat, dict):
+            continue
+        return chat, "rotation", primary_key
+    return primary, "rotation_fallback", primary_key
 
 
 def preserve_history_media(agent: Any) -> None:
@@ -241,10 +272,11 @@ def system_instruction(agent: Any | None = None) -> str:
         "uncertainty and do not claim direct pixel access when relying on them."
     )
     try:
-        native_vision = bool(
-            agent is not None
-            and (get_chat_model_config(agent) or {}).get("vision", False)
-        )
+        if agent is not None:
+            effective_cfg, _source, _primary_key = _effective_chat_config(agent)
+            native_vision = bool(effective_cfg.get("vision", False))
+        else:
+            native_vision = False
     except Exception:
         native_vision = False
     if native_vision:
@@ -400,12 +432,15 @@ async def _project_fallback(
                 f"{failure[:300]}]"
             ).strip()
 
+    effective_cfg, source, primary_key = _effective_chat_config(agent)
     _trace(
         agent,
         {
             "stage": "route",
             "route": "fallback",
-            "main_model": _model_key(get_chat_model_config(agent) or {}),
+            "main_model": primary_key,
+            "effective_model": _model_key(effective_cfg),
+            "source": source,
             "fallback_preset": config["fallback_preset"],
             "images": sum(len(message.images) for message in media_messages),
             "analysis_blocks": len(injected),

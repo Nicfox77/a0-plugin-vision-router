@@ -119,6 +119,15 @@ def test_text_only_model_gets_vision_load_bridge_instruction(monkeypatch):
             "vision": False,
         },
     )
+    monkeypatch.setattr(
+        router,
+        "_effective_chat_config",
+        lambda _agent: (
+            {"provider": "zai_coding", "name": "glm-5.2", "vision": False},
+            "primary",
+            "zai_coding/glm-5.2",
+        ),
+    )
 
     prompt = router.system_instruction(agent)
 
@@ -143,6 +152,15 @@ def test_native_model_does_not_get_duplicate_vision_load_instruction(
             "name": "MiniMax-M3",
             "vision": True,
         },
+    )
+    monkeypatch.setattr(
+        router,
+        "_effective_chat_config",
+        lambda _agent: (
+            {"provider": "minimax", "name": "MiniMax-M3", "vision": True},
+            "primary",
+            "minimax/MiniMax-M3",
+        ),
     )
 
     prompt = router.system_instruction(agent)
@@ -288,6 +306,20 @@ def test_native_model_receives_original_image_without_fallback(
         "get_chat_model_config",
         lambda _agent: {"provider": "minimax", "name": "MiniMax-M3", "vision": True, "max_embeds": 10},
     )
+    monkeypatch.setattr(
+        router,
+        "_effective_chat_config",
+        lambda _agent: (
+            {
+                "provider": "minimax",
+                "name": "MiniMax-M3",
+                "vision": True,
+                "max_embeds": 10,
+            },
+            "primary",
+            "minimax/MiniMax-M3",
+        ),
+    )
 
     async def should_not_run(*args, **kwargs):
         raise AssertionError("fallback should not run for native vision")
@@ -297,6 +329,118 @@ def test_native_model_receives_original_image_without_fallback(
 
     assert data.history_output[0]["content"][-1]["type"] == "image_url"
     assert data.history_output[0]["content"][-1]["image_url"]["url"] == f"file://{image}"
+
+
+def test_post_rotation_swap_routes_through_fallback(monkeypatch, tmp_path):
+    from usr.plugins.vision_router.helpers import router
+
+    monkeypatch.setenv(
+        "VISION_ROUTER_CACHE_PATH", str(tmp_path / "vision.sqlite3")
+    )
+    image = write_png(tmp_path / "screen.png")
+    agent = FakeAgent()
+    agent.config.profile = "agent0"
+
+    monkeypatch.setattr(
+        router.plugins, "get_plugin_config", lambda *_a, **_kw: {}
+    )
+    monkeypatch.setattr(
+        router,
+        "get_chat_model_config",
+        lambda _agent: {
+            "provider": "minimax",
+            "name": "MiniMax-M3",
+            "vision": True,
+        },
+    )
+
+    import usr.plugins.llm_transport.helpers.model_rotation as rotation
+
+    monkeypatch.setattr(
+        rotation, "get_chain", lambda _profile: ["minimax", "z.ai"]
+    )
+    monkeypatch.setattr(
+        rotation,
+        "is_in_cooldown",
+        lambda preset: True if preset == "minimax" else False,
+    )
+
+    def resolve(name):
+        if name == "z.ai":
+            return {
+                "name": "z.ai",
+                "chat": {
+                    "provider": "zai_coding",
+                    "name": "glm-5.3",
+                    "vision": False,
+                },
+            }
+        return None
+
+    monkeypatch.setattr(rotation, "resolve_preset", resolve)
+
+    def native_should_not_run(*args, **kwargs):
+        raise AssertionError(
+            "native should not run when rotated to non-vision"
+        )
+
+    monkeypatch.setattr(router, "_project_native", native_should_not_run)
+
+    calls = []
+
+    async def call(*args, **kwargs):
+        calls.append((args, kwargs))
+        return fake_result()
+
+    monkeypatch.setattr(router, "_call_vision_model", call)
+
+    data = loop_data(output_for(image))
+    asyncio.run(router.route_prompt_history(agent, data))
+
+    assert len(calls) == 1
+    rendered = str(data.history_output[0]["content"])
+    assert "BEGIN VISION FALLBACK OBSERVATION" in rendered
+    assert "image_url" not in rendered
+
+
+def test_effective_chat_config_returns_primary_when_chain_unavailable(
+    monkeypatch, tmp_path
+):
+    from usr.plugins.vision_router.helpers import router
+
+    agent = FakeAgent()
+    agent.config.profile = "agent0"
+
+    monkeypatch.setattr(
+        router.plugins, "get_plugin_config", lambda *_a, **_kw: {}
+    )
+    monkeypatch.setattr(
+        router,
+        "get_chat_model_config",
+        lambda _agent: {
+            "provider": "minimax",
+            "name": "MiniMax-M3",
+            "vision": True,
+        },
+    )
+
+    import builtins
+
+    real_import = builtins.__import__
+
+    def guarded_import(name, globals=None, locals=None, fromlist=(), level=0):
+        if "llm_transport" in name:
+            raise ImportError("simulated missing llm_transport")
+        return real_import(name, globals, locals, fromlist, level)
+
+    monkeypatch.setattr(builtins, "__import__", guarded_import)
+
+    cfg, source, primary_key = router._effective_chat_config(agent)
+    assert cfg.get("provider") == "minimax"
+    assert cfg.get("name") == "MiniMax-M3"
+    assert cfg.get("vision") is True
+    assert source == "primary"
+    assert primary_key == "minimax/MiniMax-M3"
 
 
 def test_fallback_processes_once_then_reuses_durable_cache(
@@ -315,6 +459,15 @@ def test_fallback_processes_once_then_reuses_durable_cache(
         router,
         "get_chat_model_config",
         lambda _agent: {"provider": "zai_coding", "name": "glm-5.2", "vision": False},
+    )
+    monkeypatch.setattr(
+        router,
+        "_effective_chat_config",
+        lambda _agent: (
+            {"provider": "zai_coding", "name": "glm-5.2", "vision": False},
+            "primary",
+            "zai_coding/glm-5.2",
+        ),
     )
 
     async def call(*args, **kwargs):
@@ -370,6 +523,19 @@ def test_switching_to_native_vision_uses_original_after_cached_fallback(
         },
     )
 
+    def effective(_agent):
+        cfg = {
+            "provider": "minimax" if vision["enabled"] else "zai_coding",
+            "name": "MiniMax-M3" if vision["enabled"] else "glm-5.2",
+            "vision": vision["enabled"],
+            "max_embeds": 10,
+        }
+        provider = cfg["provider"]
+        name = cfg["name"]
+        return cfg, "primary", f"{provider}/{name}"
+
+    monkeypatch.setattr(router, "_effective_chat_config", effective)
+
     async def call(*args, **kwargs):
         nonlocal calls
         calls += 1
@@ -399,6 +565,15 @@ def test_visual_followup_gets_one_targeted_reanalysis(monkeypatch, tmp_path):
         router,
         "get_chat_model_config",
         lambda _agent: {"provider": "zai_coding", "name": "glm-5.2", "vision": False},
+    )
+    monkeypatch.setattr(
+        router,
+        "_effective_chat_config",
+        lambda _agent: (
+            {"provider": "zai_coding", "name": "glm-5.2", "vision": False},
+            "primary",
+            "zai_coding/glm-5.2",
+        ),
     )
 
     async def call(*args, **kwargs):
@@ -445,6 +620,15 @@ def test_fallback_failure_is_visible_and_never_claims_image_access(
         router,
         "get_chat_model_config",
         lambda _agent: {"provider": "zai_coding", "name": "glm-5.2", "vision": False},
+    )
+    monkeypatch.setattr(
+        router,
+        "_effective_chat_config",
+        lambda _agent: (
+            {"provider": "zai_coding", "name": "glm-5.2", "vision": False},
+            "primary",
+            "zai_coding/glm-5.2",
+        ),
     )
 
     async def call(*args, **kwargs):
